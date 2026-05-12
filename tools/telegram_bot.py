@@ -653,10 +653,22 @@ async def run_bot() -> None:
 
 async def main_async() -> None:
     port = int(os.environ.get("PORT", 8080))
-    await asyncio.gather(
-        run_health_server(port),
-        run_bot(),
-    )
+
+    # Health server starts first and stays up regardless of bot state
+    await run_health_server(port)
+    print(f"Health server läuft auf Port {port}")
+
+    # Bot runs with auto-restart so one crash doesn't kill everything
+    while True:
+        try:
+            print("Bot startet...")
+            await run_bot()
+        except Exception as e:
+            import traceback
+            print(f"Bot-Fehler: {e}")
+            traceback.print_exc()
+            print("Neustart in 15 Sekunden...")
+            await asyncio.sleep(15)
 
 
 if __name__ == "__main__":
