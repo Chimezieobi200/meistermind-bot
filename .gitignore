@@ -15,3 +15,6 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+# GitHub Actions (workflow scope required for push — manage via GitHub UI)
+.github/
