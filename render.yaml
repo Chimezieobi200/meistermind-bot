@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: meistermind-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python tools/telegram_bot.py
+    plan: free
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: PYTHON_VERSION
+        value: 3.11.0
