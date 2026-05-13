@@ -13,7 +13,9 @@ Usage:
 """
 
 import sys
+import re
 import json
+import subprocess
 import requests
 from datetime import datetime, date, timedelta
 from pathlib import Path
@@ -93,7 +95,62 @@ def read_memory_context() -> str:
     return ""
 
 
-def generate_briefing() -> str:
+def run_automation_pipeline() -> dict:
+    """Runs lead-finding, email generation, and sending. Returns summary dict."""
+    project_dir = Path(__file__).parent.parent
+    tools_dir = project_dir / "tools"
+    python = sys.executable
+
+    results = {"leads_found": "?", "emails_generated": "?", "emails_sent": "?", "errors": []}
+
+    steps = [
+        ("Leads suchen",   [python, str(tools_dir / "find_handwerk_leads.py"),  "--count", "20"]),
+        ("Emails schreiben", [python, str(tools_dir / "write_handwerk_emails.py"), "--limit", "50"]),
+        ("Emails senden",  [python, str(tools_dir / "send_b2b_emails.py"),      "--limit", "50"]),
+    ]
+
+    for name, cmd in steps:
+        print(f"\n▶ {name}...")
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=420,
+                cwd=str(project_dir),
+            )
+            output = (proc.stdout + proc.stderr).strip()
+            print(output[:600])
+
+            if "find_handwerk" in cmd[1]:
+                m = re.search(r"(\d+)\s*(?:neue?|Lead|Kontakt|gefunden)", output, re.IGNORECASE)
+                if m:
+                    results["leads_found"] = int(m.group(1))
+            elif "write_handwerk" in cmd[1]:
+                m = re.search(r"(\d+)\s*(?:E-?mail|Nachricht|generier)", output, re.IGNORECASE)
+                if m:
+                    results["emails_generated"] = int(m.group(1))
+            elif "send_b2b" in cmd[1]:
+                m = re.search(r"(\d+)\s*(?:gesendet|versendet|sent|verschickt)", output, re.IGNORECASE)
+                if m:
+                    results["emails_sent"] = int(m.group(1))
+
+            if proc.returncode != 0 and not output:
+                results["errors"].append(f"{name}: Fehler (Code {proc.returncode})")
+
+        except subprocess.TimeoutExpired:
+            results["errors"].append(f"{name}: Timeout (7 Min.)")
+            print(f"  ⚠ Timeout")
+        except Exception as e:
+            results["errors"].append(f"{name}: {e}")
+            print(f"  ⚠ {e}")
+
+    return results
+
+
+def generate_briefing(pipeline: dict | None = None) -> str:
     client = anthropic.Anthropic(api_key=get_env("ANTHROPIC_API_KEY"))
 
     today_name = DAYS_DE[date.today().weekday()]
@@ -102,12 +159,20 @@ def generate_briefing() -> str:
     yesterday = get_yesterday_summary()
     memory = read_memory_context()
 
-    if free_hours <= 2:
-        task_count = "1 Aufgabe (wenig Zeit heute)"
-    elif free_hours <= 4:
-        task_count = "2 Aufgaben"
+    max_tasks = 2 if free_hours <= 3 else 3
+
+    # Build automation summary
+    if pipeline:
+        auto_lines = [
+            f"- {pipeline['leads_found']} neue Leads gefunden und ins Sheet eingetragen",
+            f"- {pipeline['emails_generated']} personalisierte Kalt-Emails generiert",
+            f"- {pipeline['emails_sent']} Emails erfolgreich versendet",
+        ]
+        if pipeline.get("errors"):
+            auto_lines.append("- Fehler: " + ", ".join(pipeline["errors"]))
+        auto_block = "\n".join(auto_lines)
     else:
-        task_count = "3 Aufgaben + 1 Übung"
+        auto_block = "- Pipeline läuft täglich morgens automatisch"
 
     prompt = f"""Erstelle das Tages-Briefing für Chimezie.
 
@@ -115,28 +180,38 @@ KONTEXT:
 - Heute: {today_name}, {date_str}
 - Verfügbare Zeit: {available_desc}
 - Gestern gemacht: {yesterday if yesterday else "kein Eintrag vorhanden"}
-- Projektstand (Memory): {memory}
+- Projektstand: {memory[:600]}
 
-FOKUS: Handwerksbetriebe als Kunden gewinnen. Personalmangel-Lösung mit KI.
-Methode: Kaltakquise (Anrufen, persönlich besuchen, Demo zeigen).
+BOT HAT HEUTE BEREITS ERLEDIGT:
+{auto_block}
 
-AUFGABEN HEUTE: {task_count}
+WICHTIGE REGEL — CHIMEZIE BEKOMMT NIEMALS DIESE AUFGABEN:
+- Leads suchen / Betriebe recherchieren (Bot macht das automatisch)
+- Emails schreiben oder versenden (Bot macht das automatisch)
+- Daten ins Sheet eintragen (Bot macht das automatisch)
 
-Schreib das Briefing GENAU in diesem Format (keine Markdown-Sterne oder Fettschrift):
+CHIMEZIE'S EINZIGE AUFGABEN (echte menschliche Präsenz):
+- Telefonieren (Kaltakquise anhand der Leads im Sheet)
+- Persönlich zu Handwerkern gehen
+- Demo zeigen / Termin vereinbaren
+
+Schreib das Briefing GENAU in diesem Format (keine Markdown-Sterne):
 
 Guten Morgen Chimezie! {today_name}, {date_str}
 
 📋 GESTERN:
-[Falls Eintrag vorhanden: 1 Satz was gemacht wurde + 1 konkreter Verbesserungshinweis.
-Falls kein Eintrag: "Kein Eintrag. Trag heute mit /done ein was du gemacht hast."]
+[Falls Eintrag: 1 Satz was gemacht + 1 konkreter Verbesserungshinweis. Falls kein Eintrag: "Kein Eintrag. Trag heute mit /done ein was du gemacht hast."]
 
-🎯 HEUTE:
-[Nummerierte, sehr konkrete Aufgaben — jede mit einem klaren Handlungsschritt]
+🤖 HEUTE ERLEDIGT:
+[Automation-Ergebnisse — was der Bot heute morgen gemacht hat, konkret mit Zahlen]
+
+📞 DEINE AUFGABEN:
+[Nur Anrufe, Besuche, Demos — max {max_tasks} Punkte. Konkret: welche Betriebe, welche Aktion.]
 
 💪 ÜBUNG: (nur wenn genug Zeit)
-[1 kurze, konkrete Übung: Cold Call Script, Einwand-Training, oder Demo-Pitch]
+[1 kurze Übung: Cold Call Opener laut sagen, Einwand üben, oder Demo-Pitch]
 
-[1 Satz direkte Motivation — kein Floskeln, kein "Du schaffst das!"]"""
+[1 Satz direkte Motivation — kein "Du schaffst das!"]"""
 
     response = client.messages.create(
         model="claude-haiku-4-5-20251001",
@@ -160,11 +235,24 @@ def send_telegram_message(text: str) -> bool:
 
 
 def main() -> None:
-    print(f"Generiere Briefing für {date.today().strftime('%d.%m.%Y')}...")
-    briefing = generate_briefing()
-    print("\n--- BRIEFING ---")
+    print(f"MeisterMind startet — {date.today().strftime('%d.%m.%Y')}")
+
+    # Instant wake-up message so Chimezie weiß dass der Bot arbeitet
+    send_telegram_message(
+        f"Guten Morgen! Pipeline startet...\n"
+        f"Suche Leads, generiere und sende Emails.\n"
+        f"Dein Briefing kommt in ~20 Minuten."
+    )
+
+    # Run automation pipeline
+    print("\n=== AUTOMATION PIPELINE ===")
+    pipeline = run_automation_pipeline()
+    print(f"\nPipeline-Ergebnis: {pipeline}")
+
+    # Generate and send full briefing with results
+    print("\n=== BRIEFING ===")
+    briefing = generate_briefing(pipeline)
     print(briefing)
-    print("--- ENDE ---\n")
     send_telegram_message(briefing)
 
 

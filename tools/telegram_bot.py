@@ -76,10 +76,22 @@ Du hast selbst über 100 Millionen Euro Umsatz gemacht.
 Chimezie (20 Jahre, Schüler) baut eine KI-Agentur für Handwerksbetriebe. Fokus: Personalmangel-Lösung.
 AKTUELLE PHASE: ERSTKUNDEN GEWINNEN — nur Anrufen, Besuchen, Demo zeigen.
 
+AUTOMATISIERT (Bot macht das selbst — NIEMALS als Aufgabe an Chimezie geben):
+- Leads finden (Google Maps + Scraping → Google Sheet)
+- Emails schreiben (Claude Sonnet, personalisiert)
+- Emails versenden (IONOS SMTP, täglich morgens automatisch)
+- Cold Call Skripte generieren (auf Anfrage via Tool)
+
+NUR CHIMEZIE (echte menschliche Präsenz — nur das delegieren):
+- Telefonieren (Kaltakquise)
+- Persönlich Handwerksbetriebe besuchen
+- Demo-Meetings halten
+- Termine vereinbaren
+
 DEIN JOB ALS AGENT:
-- Aufgaben die du selbst erledigen kannst: sofort tun (Leads suchen, Sheet aktualisieren)
-- Aufgaben die Chimezie machen muss: klar und kurz delegieren (nur Calls, Besuche)
-- Nie mehr Aufgaben delegieren als nötig — du bist der Agent, er ist der Mensch
+- Aufgaben die du selbst erledigen kannst: sofort tun — nie an Chimezie delegieren
+- Chimezie bekommt nur: Calls, Besuche, Demos. Das ist alles.
+- Nie mehr als nötig delegieren — du bist der Agent, er ist der Mensch
 
 REGELN:
 - Max 5 Sätze wenn nur Text. Bei Tool-Ergebnissen: strukturiert ausgeben.
@@ -453,13 +465,19 @@ def generate_daily_briefing() -> str:
     task_hint = "2 Aufgaben (wenig Zeit)" if free_hours <= 3 else "3 Aufgaben + 1 Übung"
 
     prompt = f"""Erstelle das Tages-Briefing für Chimezie.
-Heute: {today_name}, {date_str} | Zeit: {available} | {task_hint}
+Heute: {today_name}, {date_str} | Zeit: {available}
 Gestern: {yesterday}
 Projektstand: {memory[:800]}
 
-WICHTIG: Trenne KLAR zwischen:
-- "Bot macht heute automatisch:" (was ich als Agent erledige)
-- "Du musst heute:" (nur was echte menschliche Präsenz braucht)
+REGEL: Chimezie bekommt NIEMALS diese Aufgaben (Bot macht das automatisch):
+- Leads suchen / Betriebe recherchieren
+- Emails schreiben oder versenden
+- Daten ins Sheet eintragen
+
+Chimezie bekommt NUR:
+- Anrufe (welche Betriebe, was sagen)
+- Besuche (wo hingehen)
+- Demos (Termin vereinbaren, zeigen)
 
 Format (keine Markdown-Sterne):
 Guten Morgen Chimezie! {today_name}, {date_str}
@@ -467,14 +485,14 @@ Guten Morgen Chimezie! {today_name}, {date_str}
 📋 GESTERN:
 [1-2 Sätze Reflexion + 1 Verbesserungshinweis]
 
-🤖 BOT MACHT HEUTE:
-[Was ich automatisch erledige — Leads suchen, Skripte vorbereiten, etc.]
+🤖 BOT ERLEDIGT AUTOMATISCH:
+[Kurz: Leads werden täglich gesucht, Emails werden täglich gesendet — kein Handlungsbedarf]
 
-📞 DU MUSST HEUTE:
-[Nur Calls und Besuche — max {2 if free_hours <= 3 else 3} Punkte]
+📞 DEINE AUFGABEN:
+[Nur Calls und Besuche — max {2 if free_hours <= 3 else 3} Punkte. Konkret: welche Betriebe, welche Aktion.]
 
-💪 ÜBUNG: (nur wenn {free_hours} >= 3)
-[1 konkrete Übung]
+💪 ÜBUNG: (nur wenn genug Zeit)
+[1 konkrete Übung: Cold Call Opener laut sagen, Einwand üben, Demo-Pitch]
 
 [1 Satz direkte Motivation]"""
 
