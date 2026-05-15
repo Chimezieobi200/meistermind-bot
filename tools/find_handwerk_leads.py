@@ -118,19 +118,28 @@ def search_places(query: str, city: str, api_key: str) -> list[dict]:
     return data.get("results", [])
 
 
-def get_place_website(place_id: str, api_key: str) -> str:
-    """Holt Website-URL via Place Details API."""
+def get_place_details(place_id: str, api_key: str) -> dict:
+    """Holt Website-URL und Telefonnummer via Place Details API."""
     resp = requests.get(
         f"{MAPS_BASE}/details/json",
         params={
             "place_id": place_id,
-            "fields": "website",
+            "fields": "website,formatted_phone_number",
             "key": api_key,
             "language": "de",
         },
         timeout=10,
     )
-    return resp.json().get("result", {}).get("website", "")
+    result = resp.json().get("result", {})
+    return {
+        "website": result.get("website", ""),
+        "phone": result.get("formatted_phone_number", ""),
+    }
+
+
+def get_place_website(place_id: str, api_key: str) -> str:
+    """Holt Website-URL via Place Details API (Abwärtskompatibilität)."""
+    return get_place_details(place_id, api_key)["website"]
 
 
 def find_contact_urls(website: str) -> list[str]:
@@ -298,7 +307,9 @@ def main():
         print(f"  [{len(new_leads)+1:02d}] {name[:45]:<45}", end=" ", flush=True)
 
         time.sleep(0.3)
-        website = get_place_website(place_id, maps_key)
+        details = get_place_details(place_id, maps_key)
+        website = details["website"]
+        phone = details["phone"]
         if not website:
             print("keine Website — skip")
             continue
@@ -339,7 +350,7 @@ def main():
 
         row = [
             name, hw_type, stadt, website, email,
-            "Neu", "", "", ansprechpartner, "",
+            "Neu", "", "", ansprechpartner, phone,
         ]
         new_leads.append(row)
         existing.add(email.lower())
